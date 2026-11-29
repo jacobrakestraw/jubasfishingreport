@@ -5,6 +5,7 @@ doesn't care where the data came from.
 """
 from __future__ import annotations
 
+import time
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 
@@ -16,6 +17,8 @@ MISSING = {-9999, -9998, -9997}
 
 CDEC_URL = "https://cdec.water.ca.gov/dynamicapp/req/JSONDataServlet"
 USGS_URL = "https://waterservices.usgs.gov/nwis/iv/"
+
+RETRY_SLEEP = 5  # seconds; multiplied by the attempt number
 
 UNITS = {"flow": "cfs", "release": "cfs", "water_temp": "F"}
 
@@ -45,23 +48,31 @@ def fetch_cdec(station_id: str, params: list[str], days: int = 2, session=reques
     today = datetime.now(CDEC_TZ).date()
     start = today - timedelta(days=days)
     end = today + timedelta(days=1)  # CDEC's End is exclusive of the day's readings
-    # Event (~15 min) data first; some stations only report hourly or daily.
-    for dur in ("E", "H", "D"):
-        resp = session.get(
-            CDEC_URL,
-            params={
-                "Stations": station_id,
-                "SensorNums": ",".join(codes),
-                "dur_code": dur,
-                "Start": start.isoformat(),
-                "End": end.isoformat(),
-            },
-            timeout=30,
-        )
-        resp.raise_for_status()
-        readings = parse_cdec(resp.json(), codes)
-        if readings:
-            return readings
+    # CDEC sometimes returns an empty list or an error under light load,
+    # so each duration gets a few tries with a growing pause.
+    for attempt in range(3):
+        if attempt:
+            time.sleep(RETRY_SLEEP * attempt)
+        # Event (~15 min) data first; some stations only report hourly or daily.
+        for dur in ("E", "H", "D"):
+            try:
+                resp = session.get(
+                    CDEC_URL,
+                    params={
+                        "Stations": station_id,
+                        "SensorNums": ",".join(codes),
+                        "dur_code": dur,
+                        "Start": start.isoformat(),
+                        "End": end.isoformat(),
+                    },
+                    timeout=30,
+                )
+                resp.raise_for_status()
+                readings = parse_cdec(resp.json(), codes)
+            except (requests.RequestException, ValueError):
+                readings = []
+            if readings:
+                return readings
     return []
 
 

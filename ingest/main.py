@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 from pathlib import Path
 
 import yaml
@@ -32,7 +33,9 @@ def load_gauges(path: Path = ROOT / "stations.yaml") -> list[dict]:
 
 def fetch_all(gauges: list[dict], days: int) -> tuple[list[Reading], list[str]]:
     readings, errors = [], []
-    for g in gauges:
+    for i, g in enumerate(gauges):
+        if i:
+            time.sleep(2)  # be gentle with CDEC
         try:
             got = FETCHERS[g["source"]](g["id"], g["params"], days=days)
             readings.extend(got)
