@@ -1,8 +1,9 @@
 name: Pull river data
 
 on:
-  schedule:
-    - cron: "7,37 * * * *"   # every 30 minutes
+  # Schedule paused until the database is hooked up. To resume, uncomment:
+  # schedule:
+  #   - cron: "7 * * * *"     # hourly
   workflow_dispatch: {}       # "Run workflow" button for manual runs
 
 jobs:
