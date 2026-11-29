@@ -17,10 +17,14 @@ MISSING = {-9999, -9998, -9997}
 
 CDEC_URL = "https://cdec.water.ca.gov/dynamicapp/req/JSONDataServlet"
 USGS_URL = "https://waterservices.usgs.gov/nwis/iv/"
+OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
 RETRY_SLEEP = 5  # seconds; multiplied by the attempt number
 
-UNITS = {"flow": "cfs", "release": "cfs", "water_temp": "F"}
+UNITS = {
+    "flow": "cfs", "release": "cfs", "water_temp": "F",
+    "air_temp": "F", "wind": "mph", "gust": "mph", "precip": "in", "pressure": "hPa",
+}
 
 
 class Reading(NamedTuple):
@@ -43,7 +47,7 @@ def parse_params(params: list[str]) -> dict[str, str]:
 
 # ---------- CDEC ----------
 
-def fetch_cdec(station_id: str, params: list[str], days: int = 2, session=requests) -> list[Reading]:
+def fetch_cdec(station_id: str, params: list[str], days: int = 2, session=requests, **_) -> list[Reading]:
     codes = parse_params(params)
     today = datetime.now(CDEC_TZ).date()
     start = today - timedelta(days=days)
@@ -90,7 +94,7 @@ def parse_cdec(rows: list[dict], codes: dict[str, str]) -> list[Reading]:
 
 # ---------- USGS ----------
 
-def fetch_usgs(station_id: str, params: list[str], days: int = 2, session=requests) -> list[Reading]:
+def fetch_usgs(station_id: str, params: list[str], days: int = 2, session=requests, **_) -> list[Reading]:
     codes = parse_params(params)
     resp = session.get(
         USGS_URL,
@@ -128,4 +132,49 @@ def parse_usgs(payload: dict, codes: dict[str, str]) -> list[Reading]:
     return out
 
 
-FETCHERS = {"cdec": fetch_cdec, "usgs": fetch_usgs}
+# ---------- Open-Meteo (weather) ----------
+
+def fetch_openmeteo(station_id: str, params: list[str], days: int = 2, session=requests,
+                    lat: float | None = None, lon: float | None = None, **_) -> list[Reading]:
+    """Hourly weather at a point. station_id is the river slug the point belongs to."""
+    if lat is None or lon is None:
+        raise ValueError("open-meteo gauge needs lat and lon")
+    codes = parse_params(params)
+    resp = session.get(
+        OPEN_METEO_URL,
+        params={
+            "latitude": lat,
+            "longitude": lon,
+            "hourly": ",".join(codes),
+            "past_days": days,
+            "forecast_days": 1,
+            "temperature_unit": "fahrenheit",
+            "wind_speed_unit": "mph",
+            "precipitation_unit": "inch",
+            "timezone": "UTC",
+        },
+        timeout=30,
+    )
+    resp.raise_for_status()
+    return parse_openmeteo(resp.json(), station_id, codes)
+
+
+def parse_openmeteo(payload: dict, station_id: str, codes: dict[str, str],
+                    now: datetime | None = None) -> list[Reading]:
+    """Keep only hours up to now: forecasts are not observations."""
+    now = now or datetime.now(timezone.utc)
+    hourly = payload.get("hourly", {})
+    times = hourly.get("time", [])
+    out = []
+    for code, metric in codes.items():
+        for t, v in zip(times, hourly.get(code, [])):
+            if v is None:
+                continue
+            observed = datetime.fromisoformat(t).replace(tzinfo=timezone.utc)
+            if observed > now:
+                continue
+            out.append(Reading("open-meteo", station_id, metric, observed, float(v), UNITS[metric]))
+    return out
+
+
+FETCHERS = {"cdec": fetch_cdec, "usgs": fetch_usgs, "open-meteo": fetch_openmeteo}

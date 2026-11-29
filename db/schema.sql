@@ -23,3 +23,17 @@ select distinct on (source, station_id, metric)
        source, station_id, metric, observed_at, value, unit
 from observations
 order by source, station_id, metric, observed_at desc;
+
+-- Every pull attempt per gauge, including failures, so pages can show
+-- "gauge down since X" instead of silently showing old numbers.
+create table if not exists gauge_status (
+    source              text        not null,
+    station_id          text        not null,
+    last_attempt_at     timestamptz not null,
+    last_success_at     timestamptz,
+    latest_observed_at  timestamptz,
+    last_row_count      integer     not null default 0,
+    last_error          text,
+    primary key (source, station_id)
+);
+alter table gauge_status enable row level security;

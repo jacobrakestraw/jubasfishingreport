@@ -48,3 +48,24 @@ def test_stations_config_loads_and_dedupes():
     keys = [(g["source"], g["id"]) for g in gauges]
     assert len(keys) == len(set(keys))
     assert ("usgs", "11446500") in keys
+
+
+def test_openmeteo_keeps_past_hours_only():
+    from datetime import datetime, timezone
+    from ingest.sources import parse_openmeteo
+    payload = {"hourly": {
+        "time": ["2026-11-28T22:00", "2026-11-28T23:00", "2026-11-29T00:00"],
+        "temperature_2m": [55.1, None, 53.0],
+        "wind_speed_10m": [4.2, 5.0, 6.1],
+    }}
+    now = datetime(2026, 11, 28, 23, 30, tzinfo=timezone.utc)
+    rows = parse_openmeteo(payload, "lower-american",
+                           parse_params(["air_temp:temperature_2m", "wind:wind_speed_10m"]), now=now)
+    assert sorted((r.metric, r.value) for r in rows) == [("air_temp", 55.1), ("wind", 4.2), ("wind", 5.0)]
+    assert all(r.source == "open-meteo" and r.station_id == "lower-american" for r in rows)
+
+
+def test_weather_gauges_have_locations():
+    for g in load_gauges():
+        if g["source"] == "open-meteo":
+            assert "lat" in g and "lon" in g
