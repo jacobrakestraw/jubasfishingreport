@@ -13,8 +13,12 @@ create table if not exists observations (
 create index if not exists observations_recent
     on observations (station_id, metric, observed_at desc);
 
+-- No public API access yet; the ingester connects as the database owner.
+alter table observations enable row level security;
+
 -- Latest value per gauge and metric, for the "Today" card.
-create or replace view latest_observations as
+create or replace view latest_observations
+with (security_invoker = true) as
 select distinct on (source, station_id, metric)
        source, station_id, metric, observed_at, value, unit
 from observations
