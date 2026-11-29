@@ -9,27 +9,27 @@ rivers:
     name: Feather River — Low Flow Channel
     species: [steelhead, chinook salmon]
     gauges:
-      - { source: cdec, id: ORF, params: [flow:20], verified: false }
-      - { source: cdec, id: FRA, params: [water_temp:25], verified: false }
+      - { source: cdec, id: ORF, params: [flow:20], verified: true }
+      - { source: cdec, id: FRA, params: [water_temp:25], verified: true }
 
   - slug: feather-high-flow
     name: Feather River — High Flow Section
     species: [steelhead, chinook salmon, striped bass]
     gauges:
-      - { source: cdec, id: GRL, params: [flow:20, water_temp:25], verified: false }
-      - { source: usgs, id: "11406920", params: [flow:00060], verified: false }
+      - { source: cdec, id: GRL, params: [flow:20, water_temp:25], verified: true }
+      - { source: usgs, id: "11406920", params: [flow:00060], verified: false }  # no data on 2026-11-28; may not be real-time
 
   - slug: lower-american
     name: Lower American River
     species: [steelhead, chinook salmon]
     gauges:
-      - { source: usgs, id: "11446500", params: [flow:00060, water_temp:00010], verified: false }
-      - { source: cdec, id: NAT, params: [release:23], verified: false }
-      - { source: cdec, id: AWB, params: [water_temp:25], verified: false }
+      - { source: usgs, id: "11446500", params: [flow:00060, water_temp:00010], verified: true }
+      - { source: cdec, id: NAT, params: [release:23], verified: true }
+      - { source: cdec, id: AWB, params: [water_temp:25], verified: true }
 
   - slug: mokelumne
     name: Lower Mokelumne River
     species: [steelhead, chinook salmon, trout]
     gauges:
-      - { source: usgs, id: "11323500", params: [flow:00060], verified: false }
+      - { source: usgs, id: "11323500", params: [flow:00060], verified: false }  # no data on 2026-11-28; need another flow source
       # TODO: no public water-temp gauge found yet (EBMUD collects near Victor)
