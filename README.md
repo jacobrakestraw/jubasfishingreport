@@ -31,3 +31,16 @@ python -m ingest.main --dry-run      # fetch live data, print it, no database
 ### Gauge notes
 
 Every gauge in `stations.yaml` is marked `verified: false` until a dry run shows it reporting. The Mokelumne still needs a public water-temperature source.
+
+## Dashboard (`web/`)
+
+A Next.js page with one card per river. Every reading shows its source, gauge, measured time and a Live / Stale / No data status. It reads Supabase on the server through `DATABASE_URL`; the database stays closed to the public API.
+
+```
+cd web
+npm install
+DATABASE_URL=... npm run dev                              # against Supabase
+SAMPLE_DATA=/path/to/snapshot.json npm run dev            # from a JSON snapshot, no database
+```
+
+Deploy on Vercel: import the GitHub repo, set **Root Directory** to `web`, and add `DATABASE_URL` (the Session pooler string) as an environment variable. The page refreshes at most every 5 minutes.
