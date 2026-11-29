@@ -42,21 +42,27 @@ def parse_params(params: list[str]) -> dict[str, str]:
 
 def fetch_cdec(station_id: str, params: list[str], days: int = 2, session=requests) -> list[Reading]:
     codes = parse_params(params)
-    end = datetime.now(CDEC_TZ).date()
-    start = end - timedelta(days=days)
-    resp = session.get(
-        CDEC_URL,
-        params={
-            "Stations": station_id,
-            "SensorNums": ",".join(codes),
-            "dur_code": "E",  # event (~15 min); falls back to H for hourly-only stations
-            "Start": start.isoformat(),
-            "End": end.isoformat(),
-        },
-        timeout=30,
-    )
-    resp.raise_for_status()
-    return parse_cdec(resp.json(), codes)
+    today = datetime.now(CDEC_TZ).date()
+    start = today - timedelta(days=days)
+    end = today + timedelta(days=1)  # CDEC's End is exclusive of the day's readings
+    # Event (~15 min) data first; some stations only report hourly or daily.
+    for dur in ("E", "H", "D"):
+        resp = session.get(
+            CDEC_URL,
+            params={
+                "Stations": station_id,
+                "SensorNums": ",".join(codes),
+                "dur_code": dur,
+                "Start": start.isoformat(),
+                "End": end.isoformat(),
+            },
+            timeout=30,
+        )
+        resp.raise_for_status()
+        readings = parse_cdec(resp.json(), codes)
+        if readings:
+            return readings
+    return []
 
 
 def parse_cdec(rows: list[dict], codes: dict[str, str]) -> list[Reading]:
