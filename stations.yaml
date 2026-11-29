@@ -1,0 +1,35 @@
+# River sections and the gauges that feed them.
+# source: cdec | usgs
+# CDEC sensors: 20 = river flow (cfs), 25 = water temp (F), 23 = reservoir outflow (cfs)
+# USGS params: 00060 = discharge (cfs), 00010 = water temp (C)
+# "verified: false" means the gauge is a candidate that still needs a live check.
+
+rivers:
+  - slug: feather-low-flow
+    name: Feather River — Low Flow Channel
+    species: [steelhead, chinook salmon]
+    gauges:
+      - { source: cdec, id: ORF, params: [flow:20], verified: false }
+      - { source: cdec, id: FRA, params: [water_temp:25], verified: false }
+
+  - slug: feather-high-flow
+    name: Feather River — High Flow Section
+    species: [steelhead, chinook salmon, striped bass]
+    gauges:
+      - { source: cdec, id: GRL, params: [flow:20, water_temp:25], verified: false }
+      - { source: usgs, id: "11406920", params: [flow:00060], verified: false }
+
+  - slug: lower-american
+    name: Lower American River
+    species: [steelhead, chinook salmon]
+    gauges:
+      - { source: usgs, id: "11446500", params: [flow:00060, water_temp:00010], verified: false }
+      - { source: cdec, id: NAT, params: [release:23], verified: false }
+      - { source: cdec, id: AWB, params: [water_temp:25], verified: false }
+
+  - slug: mokelumne
+    name: Lower Mokelumne River
+    species: [steelhead, chinook salmon, trout]
+    gauges:
+      - { source: usgs, id: "11323500", params: [flow:00060], verified: false }
+      # TODO: no public water-temp gauge found yet (EBMUD collects near Victor)

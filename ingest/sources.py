@@ -1,0 +1,114 @@
+"""Fetch and normalize readings from CDEC and USGS.
+
+Every fetcher returns a list of Reading tuples so the rest of the pipeline
+doesn't care where the data came from.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import NamedTuple
+
+import requests
+
+# CDEC reports times in Pacific Standard Time all year (no daylight saving).
+CDEC_TZ = timezone(timedelta(hours=-8))
+MISSING = {-9999, -9998, -9997}
+
+CDEC_URL = "https://cdec.water.ca.gov/dynamicapp/req/JSONDataServlet"
+USGS_URL = "https://waterservices.usgs.gov/nwis/iv/"
+
+UNITS = {"flow": "cfs", "release": "cfs", "water_temp": "F"}
+
+
+class Reading(NamedTuple):
+    source: str
+    station_id: str
+    metric: str
+    observed_at: datetime
+    value: float
+    unit: str
+
+
+def parse_params(params: list[str]) -> dict[str, str]:
+    """['flow:20', 'water_temp:25'] -> {'20': 'flow', '25': 'water_temp'}"""
+    out = {}
+    for p in params:
+        metric, code = p.split(":", 1)
+        out[str(code)] = metric
+    return out
+
+
+# ---------- CDEC ----------
+
+def fetch_cdec(station_id: str, params: list[str], days: int = 2, session=requests) -> list[Reading]:
+    codes = parse_params(params)
+    end = datetime.now(CDEC_TZ).date()
+    start = end - timedelta(days=days)
+    resp = session.get(
+        CDEC_URL,
+        params={
+            "Stations": station_id,
+            "SensorNums": ",".join(codes),
+            "dur_code": "E",  # event (~15 min); falls back to H for hourly-only stations
+            "Start": start.isoformat(),
+            "End": end.isoformat(),
+        },
+        timeout=30,
+    )
+    resp.raise_for_status()
+    return parse_cdec(resp.json(), codes)
+
+
+def parse_cdec(rows: list[dict], codes: dict[str, str]) -> list[Reading]:
+    out = []
+    for r in rows:
+        metric = codes.get(str(r.get("SENSOR_NUM")))
+        value = r.get("value")
+        if metric is None or value is None or value in MISSING:
+            continue
+        observed = datetime.strptime(r["obsDate"], "%Y-%m-%d %H:%M").replace(tzinfo=CDEC_TZ)
+        out.append(Reading("cdec", r["stationId"], metric, observed, float(value), UNITS[metric]))
+    return out
+
+
+# ---------- USGS ----------
+
+def fetch_usgs(station_id: str, params: list[str], days: int = 2, session=requests) -> list[Reading]:
+    codes = parse_params(params)
+    resp = session.get(
+        USGS_URL,
+        params={
+            "format": "json",
+            "sites": station_id,
+            "parameterCd": ",".join(codes),
+            "period": f"P{days}D",
+            "siteStatus": "all",
+        },
+        timeout=30,
+    )
+    resp.raise_for_status()
+    return parse_usgs(resp.json(), codes)
+
+
+def parse_usgs(payload: dict, codes: dict[str, str]) -> list[Reading]:
+    out = []
+    for series in payload.get("value", {}).get("timeSeries", []):
+        site = series["sourceInfo"]["siteCode"][0]["value"]
+        param = series["variable"]["variableCode"][0]["value"]
+        metric = codes.get(param)
+        if metric is None:
+            continue
+        no_data = series["variable"].get("noDataValue")
+        for block in series.get("values", []):
+            for v in block.get("value", []):
+                raw = float(v["value"])
+                if raw == no_data:
+                    continue
+                if param == "00010":  # USGS water temp is Celsius
+                    raw = raw * 9 / 5 + 32
+                observed = datetime.fromisoformat(v["dateTime"])
+                out.append(Reading("usgs", site, metric, observed, round(raw, 2), UNITS[metric]))
+    return out
+
+
+FETCHERS = {"cdec": fetch_cdec, "usgs": fetch_usgs}
